@@ -1,28 +1,40 @@
 import json
+import os
 import trio
+
 from trio_websocket import open_websocket_url
 
 
-async def send_bus_data():
+def load_routes(directory_path='routes'):
+    for filename in os.listdir(directory_path):
+        if filename.endswith(".json"):
+            filepath = os.path.join(directory_path, filename)
+            with open(filepath, 'r', encoding='utf8') as file:
+                yield json.load(file)
+
+async def run_bus(url, bus_id, route):
+
+    async with open_websocket_url(url) as ws:
+        while True:
+            for lat, lng in route['coordinates']:
+                bus_info = {
+                    "busId": bus_id,
+                    "lat": lat,
+                    "lng": lng,
+                    "route": route['name']
+                }
+
+                await ws.send_message(json.dumps(bus_info, ensure_ascii=False))
+                await trio.sleep(1)
+
+
+async def main():
     url = 'ws://127.0.0.1:8080'
 
-    try:
-        async with open_websocket_url(url) as ws:
-            with open('156.json', 'r', encoding='utf-8') as file:
-                route_data = json.load(file)
+    async with trio.open_nursery() as nursery:
+        for route in load_routes():
+            bus_id = f"{route['name']}-0"
+            nursery.start_soon(run_bus, url, bus_id, route)
 
-                while True:
-                    for lat, lng in route_data['coordinates']:
-                        bus_info = {
-                            "busId": "156-0",
-                            "lat": lat,
-                            "lng": lng,
-                            "route": "156"
-                        }
-
-                        await ws.send_message(json.dumps(bus_info))
-                        await trio.sleep(1)
-    except Exception as e:
-        print(f"Ошибка имитатора: {e}")
-
-trio.run(send_bus_data)
+if __name__ == '__main__':
+    trio.run(main)
