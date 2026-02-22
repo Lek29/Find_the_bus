@@ -22,7 +22,7 @@ async def talk_to_browser(request: WebSocketRequest, buses_data):
             }
             await ws.send_message(json.dumps(messages, ensure_ascii=False))
 
-            await trio.sleep(1)
+            await trio.sleep(0.1)
     except Exception as e:
         logging.info(f'Браузер отключился: {e}')
 
