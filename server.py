@@ -11,6 +11,7 @@ logging.basicConfig(level=logging.INFO)
 
 buses = {}
 
+
 async def talk_to_browser(request: WebSocketRequest, buses_data):
     ws = await request.accept()
     logging.info('Браузер подключился')
