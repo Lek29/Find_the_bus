@@ -44,3 +44,14 @@ async def test_missing_msg_type():
 
         assert browser_event["msgType"] == "Errors"
         assert "Requires msgType specified" in browser_event["errors"]
+
+
+async def test_unknown_msg_type():
+    url = "ws://127.0.0.1:8000"
+    async with open_websocket_url(url) as ws:
+        await ws.send_message(json.dumps({"msgType": "shazam"}))
+
+        data = await get_server_response(ws)
+
+        assert data["msgType"] == "Errors"
+        assert "Requires msgType to be 'newBounds'" in data["errors"]

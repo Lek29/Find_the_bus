@@ -82,11 +82,16 @@ async def listen_browser(ws, bounds: WindowBounds):
                 await ws.send_message(json.dumps(error_msg))
                 continue
 
-            if browser_event.get('msgType') == 'newBounds':
-                new_area = browser_event['data']
-                bounds.update(new_area)
+            if browser_event.get('msgType') != 'newBounds':
+                error_msg = {
+                    "msgType": "Errors",
+                    "errors": ["Requires msgType to be 'newBounds'"]
+                }
+                await ws.send_message(json.dumps(error_msg))
+                continue
+            new_area = browser_event['data']
+            bounds.update(new_area)
 
-                logger.debug(raw_message)
         except json.JSONDecodeError:
             error_msg = {
                 "msgType": "Errors",
