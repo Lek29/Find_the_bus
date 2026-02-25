@@ -1,5 +1,7 @@
 import json
 
+import  asyncclick as click
+
 from contextlib import suppress
 from functools import partial
 from dataclasses import dataclass, asdict
@@ -11,7 +13,6 @@ from trio_websocket import serve_websocket, WebSocketRequest, ConnectionClosed
 
 
 logger = logging.getLogger(__name__)
-buses = {}
 
 
 @dataclass
@@ -118,10 +119,16 @@ async def gate_for_buses(request: WebSocketRequest, buses_data):
     except Exception as e:
         logging.error(f"Связь с имитатором потеряна: {e}")
 
+@click.command()
+@click.option('--bus_port', default=8080, help='Порт для имитатора автобусов.')
+@click.option('--browser_port', default=8000, help='Порт для браузера.')
+@click.option('--verbose', '-v', is_flag=True, help='Включить подробный лог (DEBUG).')
+async def main(bus_port, browser_port, verbose):
+    buses = {}
 
-async def main():
+    log_level = logging.DEBUG if verbose else logging.INFO
     logging.basicConfig(
-        level=logging.DEBUG,
+        level=log_level,
         format='{levelname}: {name}: {message}',
         style='{'
     )
@@ -131,11 +138,11 @@ async def main():
     with suppress(KeyboardInterrupt):
         async with trio.open_nursery() as nursery:
             handler_buses = partial(gate_for_buses, buses_data=buses)
-            nursery.start_soon(serve_websocket, handler_buses, '127.0.0.1', 8080, None)
+            nursery.start_soon(serve_websocket, handler_buses, '127.0.0.1', bus_port, None)
 
             handler_browser = partial(talk_to_browser, buses_data=buses)
-            nursery.start_soon(serve_websocket, handler_browser, '127.0.0.1', 8000, None)
+            nursery.start_soon(serve_websocket, handler_browser, '127.0.0.1', browser_port, None)
 
 
 if __name__ == '__main__':
-    trio.run(main)
+    main(_anyio_backend='trio')
