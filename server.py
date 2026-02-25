@@ -74,12 +74,25 @@ async def listen_browser(ws, bounds: WindowBounds):
             raw_message = await ws.get_message()
             browser_event = json.loads(raw_message)
 
+            if "msgType" not in browser_event:
+                error_msg = {
+                    "msgType": "Errors",
+                    "errors": ["Requires msgType specified"]
+                }
+                await ws.send_message(json.dumps(error_msg))
+                continue
+
             if browser_event.get('msgType') == 'newBounds':
                 new_area = browser_event['data']
                 bounds.update(new_area)
 
                 logger.debug(raw_message)
-
+        except json.JSONDecodeError:
+            error_msg = {
+                "msgType": "Errors",
+                "errors": ["Requires valid JSON"]
+            }
+            await ws.send_message(json.dumps(error_msg))
         except ConnectionClosed:
             logger.info("Браузер закрыл соединение")
             break
@@ -99,9 +112,9 @@ async def talk_to_browser(request: WebSocketRequest, buses_data: dict):
                 await send_buses(ws, bounds, buses_data)
                 await trio.sleep(0.1)
 
-    except ConnectionClosed:
+    except* ConnectionClosed:
         logger.info('Браузер разорвал соединение (ConnectionClosed)')
-    except Exception as e:
+    except* Exception as e:
         logger.error(f'Неожиданная ошибка в работе с браузером: {e}', exc_info=True)
 
 

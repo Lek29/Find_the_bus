@@ -55,6 +55,7 @@ def get_args():
     )
     return parser.parse_args()
 
+
 def generate_bus_id(route_id, bus_index, emulator_id="EMU"):
     return f"{emulator_id}-{route_id}-{bus_index}"
 
