@@ -132,10 +132,25 @@ async def gate_for_buses(request: WebSocketRequest, buses_data):
             message = await ws.get_message()
             bus_payload = json.loads(message)
 
+            if 'busId' not in bus_payload:
+                error = {"msgType": "Errors", "errors": ["Requires busId specified"]}
+                await ws.send_message(json.dumps(error))
+                continue
+
+            if "routeName" not in bus_payload:
+                error = {"msgType": "Errors", "errors": ["Requires routeName specified"]}
+                await ws.send_message(json.dumps(error))
+                continue
+
             new_bus = Bus(**bus_payload)
             buses_data[new_bus.busId] = new_bus
+    except json.JSONDecodeError:
+        error = {"msgType": "Errors", "errors": ["Requires valid JSON"]}
+        await ws.send_message(json.dumps(error))
+
     except Exception as e:
         logging.error(f"Связь с имитатором потеряна: {e}")
+
 
 @click.command()
 @click.option('--bus_port', default=8080, help='Порт для имитатора автобусов.')
