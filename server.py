@@ -1,16 +1,12 @@
 import json
-
-import  asyncclick as click
-
-from contextlib import suppress
-from functools import partial
-from dataclasses import dataclass, asdict
-
-import trio
 import logging
+from contextlib import suppress
+from dataclasses import asdict, dataclass
+from functools import partial
 
-from trio_websocket import serve_websocket, WebSocketRequest, ConnectionClosed
-
+import asyncclick as click
+import trio
+from trio_websocket import ConnectionClosed, WebSocketRequest, serve_websocket
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +49,7 @@ async def send_buses(ws, bounds: WindowBounds, buses_data):
         if bounds.is_inside(bus.lat, bus.lng)
     ]
 
-    logger.debug(f"{len(visible_buses)} buses inside bounds")
+    logger.debug(f'{len(visible_buses)} buses inside bounds')
 
     buses_response = {
         'msgType': 'Buses',
@@ -74,18 +70,18 @@ async def listen_browser(ws, bounds: WindowBounds):
             raw_message = await ws.get_message()
             browser_event = json.loads(raw_message)
 
-            if "msgType" not in browser_event:
+            if 'msgType' not in browser_event:
                 error_msg = {
-                    "msgType": "Errors",
-                    "errors": ["Requires msgType specified"]
+                    'msgType': 'Errors',
+                    'errors': ['Requires msgType specified']
                 }
                 await ws.send_message(json.dumps(error_msg))
                 continue
 
             if browser_event.get('msgType') != 'newBounds':
                 error_msg = {
-                    "msgType": "Errors",
-                    "errors": ["Requires msgType to be 'newBounds'"]
+                    'msgType': 'Errors',
+                    'errors': ["Requires msgType to be 'newBounds'"]
                 }
                 await ws.send_message(json.dumps(error_msg))
                 continue
@@ -94,12 +90,12 @@ async def listen_browser(ws, bounds: WindowBounds):
 
         except json.JSONDecodeError:
             error_msg = {
-                "msgType": "Errors",
-                "errors": ["Requires valid JSON"]
+                'msgType': 'Errors',
+                'errors': ['Requires valid JSON']
             }
             await ws.send_message(json.dumps(error_msg))
         except ConnectionClosed:
-            logger.info("Браузер закрыл соединение")
+            logger.info('Браузер закрыл соединение')
             break
 
 
@@ -133,26 +129,26 @@ async def gate_for_buses(request: WebSocketRequest, buses_data):
             bus_payload = json.loads(message)
 
             if 'busId' not in bus_payload:
-                error = {"msgType": "Errors", "errors": ["Requires busId specified"]}
+                error = {'msgType': 'Errors', 'errors': ['Requires busId specified']}
                 await ws.send_message(json.dumps(error))
                 continue
 
-            if "route" not in bus_payload:
-                error = {"msgType": "Errors", "errors": ["Requires routeName specified"]}
+            if 'route' not in bus_payload:
+                error = {'msgType': 'Errors', 'errors': ['Requires routeName specified']}
                 await ws.send_message(json.dumps(error))
                 continue
 
             new_bus = Bus(**bus_payload)
             buses_data[new_bus.busId] = new_bus
         except json.JSONDecodeError:
-            error = {"msgType": "Errors", "errors": ["Requires valid JSON"]}
+            error = {'msgType': 'Errors', 'errors': ['Requires valid JSON']}
             await ws.send_message(json.dumps(error))
             continue
         except ConnectionClosed:
-            logging.info("Связь с имитатором потеряна (ConnectionClosed)")
+            logging.info('Связь с имитатором потеряна (ConnectionClosed)')
             break
         except Exception as e:
-            logging.error(f"Связь с имитатором потеряна: {e}")
+            logging.error(f'Связь с имитатором потеряна: {e}')
             break
 
 
@@ -170,7 +166,6 @@ async def main(bus_port, browser_port, verbose):
         style='{'
     )
     logging.getLogger('trio-websocket').setLevel(logging.INFO)
-
 
     with suppress(KeyboardInterrupt):
         async with trio.open_nursery() as nursery:

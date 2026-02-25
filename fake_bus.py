@@ -1,18 +1,16 @@
 import argparse
 import functools
-import json
 import itertools
+import json
+import logging
 import os
 import random
-import logging
 from contextlib import suppress
-from trio_websocket import ConnectionClosed, HandshakeError
+
 import trio
+from trio_websocket import ConnectionClosed, HandshakeError, open_websocket_url
 
-from trio_websocket import open_websocket_url
-
-
-logger =logging.getLogger(__name__)
+logger = logging.getLogger(__name__)
 
 
 def relaunch_on_disconnect(async_function):
@@ -51,18 +49,18 @@ def get_args():
         '--refresh_timeout', type=float, default=0.1, help='Задержка обновления (сек)'
     )
     parser.add_argument(
-        "-v", action="store_true", help="Включить подробное логирование"
+        '-v', action='store_true', help='Включить подробное логирование'
     )
     return parser.parse_args()
 
 
-def generate_bus_id(route_id, bus_index, emulator_id="EMU"):
-    return f"{emulator_id}-{route_id}-{bus_index}"
+def generate_bus_id(route_id, bus_index, emulator_id='EMU'):
+    return f'{emulator_id}-{route_id}-{bus_index}'
 
 
 def load_routes(directory_path='routes'):
     for filename in os.listdir(directory_path):
-        if filename.endswith(".json"):
+        if filename.endswith('.json'):
             filepath = os.path.join(directory_path, filename)
             with open(filepath, 'r', encoding='utf8') as file:
                 yield json.load(file)
@@ -77,10 +75,10 @@ async def run_bus(send_chanel, bus_id, route, refresh_timeout):
 
     for lat, lng in shifted_coords:
         bus_info = {
-            "busId": bus_id,
-            "lat": lat,
-            "lng": lng,
-            "route": route['name']
+            'busId': bus_id,
+            'lat': lat,
+            'lng': lng,
+            'route': route['name']
         }
 
         await send_chanel.send(bus_info)
@@ -93,7 +91,7 @@ async def send_updates(server_address, receive_channel):
         logger.info(f'Установлено соединение с сервером: {server_address}')
         async for bus_info in receive_channel:
             await ws.send_message(json.dumps(bus_info, ensure_ascii=False))
-        logger.info(f"Канал для {server_address} закрыт, завершаю воркер.")
+        logger.info(f'Канал для {server_address} закрыт, завершаю воркер.')
 
 
 async def main():
