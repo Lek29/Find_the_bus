@@ -62,6 +62,12 @@ async def send_buses(ws, bounds: WindowBounds, buses_data):
 
 
 async def listen_browser(ws, bounds: WindowBounds):
+    """
+        Слушает сообщения от браузера и обновляет состояние объекта bounds.
+
+        ВНИМАНИЕ: Эта функция мутирует (изменяет) входной аргумент bounds.
+        Это сделано намеренно для синхронизации координат между задачами.
+        """
     while True:
         try:
             raw_message = await ws.get_message()
