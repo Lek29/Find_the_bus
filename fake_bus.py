@@ -1,13 +1,32 @@
 import argparse
+import functools
 import json
 import itertools
 import os
 import random
+import logging
 from contextlib import suppress
-
+from trio_websocket import ConnectionClosed, HandshakeError
 import trio
 
 from trio_websocket import open_websocket_url
+
+
+logger =logging.getLogger(__name__)
+
+
+def relaunch_on_disconnect(async_function):
+    @functools.wraps(async_function)
+    async def wrapper(*args, **kwargs):
+        while True:
+            try:
+                return await async_function(*args, **kwargs)
+            except (ConnectionClosed, HandshakeError, ConnectionRefusedError):
+                logger.error('Сеть не доступна. Повторная попытка через 2 сек')
+            except Exception as e:
+                logger.error(f'Непредвиденная ошибка: {e}')
+                raise
+    return wrapper
 
 
 def get_args():
@@ -17,10 +36,10 @@ def get_args():
         '--server', default='ws://127.0.0.1:8080', help='Адрес сервера'
     )
     parser.add_argument(
-        '--routes_number', type=int, default=595, help='Количество маршрутов'
+        '--routes_number', type=int, default=10, help='Количество маршрутов'
     )
     parser.add_argument(
-        '--buses_per_route', type=int, default=34, help='Количество автобусов на маршрут'
+        '--buses_per_route', type=int, default=5, help='Количество автобусов на маршрут'
     )
     parser.add_argument(
         '--websocket_number', type=int, default=50, help='Количесво веб-сокетов'
@@ -66,19 +85,26 @@ async def run_bus(send_chanel, bus_id, route, refresh_timeout):
         await send_chanel.send(bus_info)
         await trio.sleep(refresh_timeout)
 
-
+@relaunch_on_disconnect
 async def send_updates(server_address, receive_channel):
     async with open_websocket_url(server_address) as ws:
-        while True:
-            bus_info = await receive_channel.receive()
-
+        logger.info(f'Установлено соединение с сервером: {server_address}')
+        async for bus_info in receive_channel:
             await ws.send_message(json.dumps(bus_info, ensure_ascii=False))
-
+        logger.info(f"Канал для {server_address} закрыт, завершаю воркер.")
 
 async def main():
-    url = 'ws://127.0.0.1:8080'
     args = get_args()
 
+    logging.basicConfig(
+        level=logging.DEBUG if args.v else logging.INFO,
+        format='{levelname} - {name} - {message}',
+        style='{'
+    )
+    logging.getLogger('trio-websocket').setLevel(logging.INFO)
+    logging.getLogger('trio').setLevel(logging.INFO)
+
+    url = 'ws://127.0.0.1:8080'
 
     with suppress(KeyboardInterrupt):
         async with trio.open_nursery() as nursery:
@@ -101,7 +127,7 @@ async def main():
                 processed_routes += 1
 
                 if args.v:
-                    print(f"[LOG] Запущен маршрут {processed_routes}: {route['name']}")
+                    logger.info(f'Запущен маршрут {processed_routes}: {route["name"]}')
 
                 await trio.sleep(args.refresh_timeout)
 
