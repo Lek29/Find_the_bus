@@ -11,6 +11,20 @@ from trio_websocket import serve_websocket, WebSocketRequest, ConnectionClosed
 logger = logging.getLogger(__name__)
 buses = {}
 
+async def send_buses(ws, bounds, buses_data):
+    visible_buses = [
+        bus_snapshot for bus_snapshot in buses_data.values()
+        if is_inside(bounds, bus_snapshot['lat'], bus_snapshot['lng'])
+    ]
+
+    logger.debug(f"{len(visible_buses)} buses inside bounds")
+
+    buses_response = {
+        'msgType': 'Buses',
+        'buses': visible_buses
+    }
+    await ws.send_message(json.dumps(buses_response, ensure_ascii=False))
+
 
 def is_inside(bounds, lat, lng):
     if not bounds:
@@ -55,20 +69,9 @@ async def talk_to_browser(request: WebSocketRequest, buses_data: dict):
             nursery.start_soon(listen_browser, ws, bounds)
 
             while True:
-                visible_buses = [
-                    bus_snapshot for bus_snapshot in buses_data.values()
-                    if is_inside(bounds, bus_snapshot['lat'] , bus_snapshot['lng'])
-                ]
-
-                logger.debug(f"{len(visible_buses)} buses inside bounds")
-
-                buses_response = {
-                    'msgType': 'Buses',
-                    'buses': visible_buses
-                }
-                await ws.send_message(json.dumps(buses_response, ensure_ascii=False))
-
+                await send_buses(ws, bounds, buses_data)
                 await trio.sleep(0.1)
+
     except ConnectionClosed:
         logger.info('Браузер разорвал соединение (ConnectionClosed)')
     except Exception as e:
