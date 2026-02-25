@@ -85,6 +85,7 @@ async def run_bus(send_chanel, bus_id, route, refresh_timeout):
         await send_chanel.send(bus_info)
         await trio.sleep(refresh_timeout)
 
+
 @relaunch_on_disconnect
 async def send_updates(server_address, receive_channel):
     async with open_websocket_url(server_address) as ws:
@@ -92,6 +93,7 @@ async def send_updates(server_address, receive_channel):
         async for bus_info in receive_channel:
             await ws.send_message(json.dumps(bus_info, ensure_ascii=False))
         logger.info(f"Канал для {server_address} закрыт, завершаю воркер.")
+
 
 async def main():
     args = get_args()

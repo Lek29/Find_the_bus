@@ -11,33 +11,68 @@ from trio_websocket import serve_websocket, WebSocketRequest, ConnectionClosed
 logger = logging.getLogger(__name__)
 buses = {}
 
-async def listen_browser(ws):
+
+def is_inside(bounds, lat, lng):
+    if not bounds:
+        return True
+
+    south = bounds['south_lat']
+    north = bounds['north_lat']
+    west = bounds['west_lng']
+    east = bounds['east_lng']
+
+    return south <= lat <= north and west <= lng <= east
+
+
+async def listen_browser(ws, bounds):
     while True:
         try:
-            message = await ws.get_message()
-            logger.debug(message)
+            raw_message = await ws.get_message()
+            browser_event = json.loads(raw_message)
+
+            if browser_event.get('msgType') == 'newBounds':
+                new_area = browser_event['data']
+                bounds.update(new_area)
+
+                logger.debug(raw_message)
+
         except ConnectionClosed:
             logger.info("Браузер закрыл соединение")
             break
 
 
-async def talk_to_browser(request: WebSocketRequest, buses_data):
+async def talk_to_browser(request: WebSocketRequest, buses_data: dict):
     ws = await request.accept()
     logging.info('Браузер подключился')
+
+    bounds = {
+        "south_lat": 0, "north_lat": 0,
+        "west_lng": 0, "east_lng": 0
+    }
+
     try:
         async with trio.open_nursery() as nursery:
-            nursery.start_soon(listen_browser, ws)
+            nursery.start_soon(listen_browser, ws, bounds)
 
             while True:
-                messages = {
+                visible_buses = [
+                    bus_snapshot for bus_snapshot in buses_data.values()
+                    if is_inside(bounds, bus_snapshot['lat'] , bus_snapshot['lng'])
+                ]
+
+                logger.debug(f"{len(visible_buses)} buses inside bounds")
+
+                buses_response = {
                     'msgType': 'Buses',
-                    'buses': [info for info in buses_data.values()]
+                    'buses': visible_buses
                 }
-                await ws.send_message(json.dumps(messages, ensure_ascii=False))
+                await ws.send_message(json.dumps(buses_response, ensure_ascii=False))
 
                 await trio.sleep(0.1)
+    except ConnectionClosed:
+        logger.info('Браузер разорвал соединение (ConnectionClosed)')
     except Exception as e:
-        logging.info(f'Браузер отключился: {e}')
+        logger.error(f'Неожиданная ошибка в работе с браузером: {e}', exc_info=True)
 
 
 async def gate_for_buses(request: WebSocketRequest, buses_data):
