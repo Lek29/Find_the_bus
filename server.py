@@ -1,6 +1,8 @@
 import json
+
 from contextlib import suppress
 from functools import partial
+from dataclasses import dataclass, asdict
 
 import trio
 import logging
@@ -11,10 +13,43 @@ from trio_websocket import serve_websocket, WebSocketRequest, ConnectionClosed
 logger = logging.getLogger(__name__)
 buses = {}
 
-async def send_buses(ws, bounds, buses_data):
+
+@dataclass
+class WindowBounds:
+    south_lat: float = 0.0
+    north_lat: float = 0.0
+    west_lng: float = 0.0
+    east_lng: float = 0.0
+
+    def is_inside(self, lat: float, lng: float) -> bool:
+        if not any([
+            self.south_lat, self.north_lat,
+            self.west_lng, self.east_lng
+        ]):
+            return True
+
+        return (self.south_lat <= lat <= self.north_lat and
+                self.west_lng <= lng <= self.east_lng)
+
+    def update(self, new_bounds_dict):
+        self.south_lat = new_bounds_dict.get('south_lat', 0)
+        self.north_lat = new_bounds_dict.get('north_lat', 0)
+        self.west_lng = new_bounds_dict.get('west_lng', 0)
+        self.east_lng = new_bounds_dict.get('east_lng', 0)
+
+
+@dataclass
+class Bus:
+    busId: str
+    lat: float
+    lng: float
+    route: str
+
+
+async def send_buses(ws, bounds: WindowBounds, buses_data):
     visible_buses = [
-        bus_snapshot for bus_snapshot in buses_data.values()
-        if is_inside(bounds, bus_snapshot['lat'], bus_snapshot['lng'])
+        asdict(bus) for bus in buses_data.values()
+        if bounds.is_inside(bus.lat, bus.lng)
     ]
 
     logger.debug(f"{len(visible_buses)} buses inside bounds")
@@ -26,19 +61,7 @@ async def send_buses(ws, bounds, buses_data):
     await ws.send_message(json.dumps(buses_response, ensure_ascii=False))
 
 
-def is_inside(bounds, lat, lng):
-    if not bounds:
-        return True
-
-    south = bounds['south_lat']
-    north = bounds['north_lat']
-    west = bounds['west_lng']
-    east = bounds['east_lng']
-
-    return south <= lat <= north and west <= lng <= east
-
-
-async def listen_browser(ws, bounds):
+async def listen_browser(ws, bounds: WindowBounds):
     while True:
         try:
             raw_message = await ws.get_message()
@@ -59,10 +82,7 @@ async def talk_to_browser(request: WebSocketRequest, buses_data: dict):
     ws = await request.accept()
     logging.info('Браузер подключился')
 
-    bounds = {
-        "south_lat": 0, "north_lat": 0,
-        "west_lng": 0, "east_lng": 0
-    }
+    bounds = WindowBounds()
 
     try:
         async with trio.open_nursery() as nursery:
@@ -85,11 +105,10 @@ async def gate_for_buses(request: WebSocketRequest, buses_data):
     try:
         while True:
             message = await ws.get_message()
-            data = json.loads(message)
+            bus_payload = json.loads(message)
 
-            bus_id = data['busId']
-            buses_data[bus_id] = data
-
+            new_bus = Bus(**bus_payload)
+            buses_data[new_bus.busId] = new_bus
     except Exception as e:
         logging.error(f"Связь с имитатором потеряна: {e}")
 
