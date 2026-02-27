@@ -169,11 +169,22 @@ async def main(bus_port, browser_port, verbose):
 
     with suppress(KeyboardInterrupt):
         async with trio.open_nursery() as nursery:
-            handler_buses = partial(gate_for_buses, buses_data=buses)
-            nursery.start_soon(serve_websocket, handler_buses, '127.0.0.1', bus_port, None)
 
-            handler_browser = partial(talk_to_browser, buses_data=buses)
-            nursery.start_soon(serve_websocket, handler_browser, '127.0.0.1', browser_port, None)
+            nursery.start_soon(
+                serve_websocket,
+                partial(gate_for_buses,buses),
+                '127.0.0.1',
+                bus_port,
+                None
+            )
+
+            nursery.start_soon(
+                serve_websocket,
+                partial(talk_to_browser, buses),
+                '127.0.0.1',
+                browser_port,
+                None
+            )
 
 
 if __name__ == '__main__':
